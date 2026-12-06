@@ -330,6 +330,7 @@
     <span class="brand-dot"></span>
     <span class="brand-title">Hyderabad Nearby &amp; Healthcare WebGIS</span>
     <span id="status" class="status-pill">Loading map…</span>
+    <button id="resetViewBtn" class="toggle-panel-btn" title="Reset map view">Reset</button>
     <button id="togglePanelBtn" class="toggle-panel-btn" title="Toggle panel">Hide</button>
   </div>
 
@@ -374,6 +375,7 @@
       <div id="nearbySummary" class="hint-box">
         Click <strong>My Location</strong> to find services near you, or <strong>Pick on Map</strong> and click anywhere.
       </div>
+      <button id="exportCsvBtn" class="btn" style="display:none;">📥 Export Results (CSV)</button>
 
       <div id="resultsList" class="results-list"></div>
     </div>
@@ -444,6 +446,7 @@
       container: 'map',
       center: CENTER,
       zoom: 12.5,
+      hash: true,
       style: {
         version: 8,
         sources: {
@@ -462,9 +465,35 @@
     map.addControl(new maplibregl.ScaleControl(), 'bottom-right');
 
     let allServices = [];
+    let lastNearbyResults = [];
     let userLocation = null;
     let pickMode = false;
     let userMarker = null;
+
+    document.getElementById('resetViewBtn').addEventListener('click', () => {
+      map.flyTo({ center: CENTER, zoom: 12.5 });
+    });
+
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      if (!lastNearbyResults.length) return;
+      const rows = [['Name', 'Category', 'Distance_m', 'Latitude', 'Longitude']];
+      lastNearbyResults.forEach(({ feature, dist }) => {
+        const p = feature.properties;
+        const [fLon, fLat] = feature.geometry.coordinates;
+        rows.push([
+          `"${String(p.name || '').replace(/"/g, '""')}"`,
+          `"${String(p.category || '').replace(/"/g, '""')}"`,
+          Math.round(dist),
+          fLat.toFixed(6),
+          fLon.toFixed(6)
+        ]);
+      });
+      const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'nearby_services.csv';
+      a.click();
+    });
 
     // UI Tabs & Drawer Toggle
     const drawer = document.getElementById('drawer');
@@ -587,6 +616,8 @@
 
       const within = filtered.filter(x => x.dist <= radius);
       const displayList = (within.length > 0 ? within : filtered.slice(0, 10)).slice(0, 30);
+      lastNearbyResults = displayList;
+      document.getElementById('exportCsvBtn').style.display = displayList.length > 0 ? 'flex' : 'none';
 
       if (map.getSource('nearby-highlights')) {
         map.getSource('nearby-highlights').setData({
