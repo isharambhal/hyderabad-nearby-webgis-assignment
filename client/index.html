@@ -307,7 +307,18 @@
     .maplibregl-popup-close-button { color: #94a3b8; font-size: 16px; padding: 4px 8px; }
 
     @media (max-width: 640px) {
-      .drawer { width: calc(100vw - 28px); max-height: 55vh; }
+      .drawer {
+        top: auto;
+        bottom: 12px;
+        left: 12px;
+        right: 12px;
+        width: auto;
+        min-height: 240px;
+        max-height: 48vh;
+      }
+      .drawer.collapsed {
+        transform: translateY(110%);
+      }
       .status-pill { display: none; }
     }
   </style>
@@ -369,6 +380,14 @@
 
     <!-- LAYERS TAB -->
     <div id="tab-layers" class="tab-content">
+      <div class="field-group">
+        <label class="field-label" for="basemapSelect">🗺️ Basemap</label>
+        <select id="basemapSelect">
+          <option value="osm" selected>Street (OpenStreetMap)</option>
+          <option value="dark">Dark Mode (CartoDB)</option>
+          <option value="satellite">Satellite (Esri Imagery)</option>
+        </select>
+      </div>
       <label class="layer-row">
         <span class="layer-left"><span class="swatch" style="background:#10b981;"></span>H3 Accessibility Grid</span>
         <input type="checkbox" id="h3Toggle" checked />
@@ -407,6 +426,7 @@
         <span style="color:#10b981;font-weight:700;">■</span> Covered H3 cell &nbsp;
         <span style="color:#f59e0b;font-weight:700;">■</span> Not covered
       </div>
+      <div id="h3Stats" class="hint-box">Zoom to study area to see H3 coverage stats.</div>
       <button id="zoomH3Btn" class="btn">🎯 Zoom to H3 Study Area</button>
     </div>
   </aside>
@@ -694,6 +714,30 @@
 
     map.on('load', async () => {
       try {
+        // 0. Extra Basemaps (Dark & Satellite)
+        map.addSource('dark', {
+          type: 'raster',
+          tiles: ['https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'],
+          tileSize: 256,
+          attribution: '© CARTO'
+        });
+        map.addLayer({ id: 'dark-basemap', type: 'raster', source: 'dark', layout: { visibility: 'none' } }, 'osm-basemap');
+
+        map.addSource('satellite', {
+          type: 'raster',
+          tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+          tileSize: 256,
+          attribution: '© Esri'
+        });
+        map.addLayer({ id: 'satellite-basemap', type: 'raster', source: 'satellite', layout: { visibility: 'none' } }, 'osm-basemap');
+
+        document.getElementById('basemapSelect').addEventListener('change', e => {
+          const v = e.target.value;
+          map.setLayoutProperty('osm-basemap', 'visibility', v === 'osm' ? 'visible' : 'none');
+          map.setLayoutProperty('dark-basemap', 'visibility', v === 'dark' ? 'visible' : 'none');
+          map.setLayoutProperty('satellite-basemap', 'visibility', v === 'satellite' ? 'visible' : 'none');
+        });
+
         // 1. Study Area Wards (Static GeoJSON)
         const wardsRes = await fetch('data/wards.geojson');
         if (wardsRes.ok) {
@@ -736,6 +780,35 @@
           }
         });
         updateH3Style();
+
+        // H3 Cell Click Popup & Live Coverage Stats
+        map.on('click', 'h3-fill', e => {
+          if (pickMode) return;
+          const f = e.features[0];
+          const p = f.properties || {};
+          const yesNo = v => v === true || v === 'true' ? '✅ Covered' : '❌ Not covered';
+          new maplibregl.Popup()
+            .setLngLat(e.lngLat)
+            .setHTML(`<strong>H3 Cell (Res ${esc(p.resolution ?? '')})</strong><br/>4.8 km/h: ${yesNo(p.network_covered_4_8)}<br/>3.5 km/h: ${yesNo(p.network_covered_3_5)}<br/>Euclidean: ${yesNo(p.euclidean_covered)}`)
+            .addTo(map);
+        });
+
+        function updateH3Stats() {
+          const statsEl = document.getElementById('h3Stats');
+          if (!statsEl || !map.getLayer('h3-fill')) return;
+          const field = document.getElementById('scenarioSelect').value;
+          const feats = map.queryRenderedFeatures({ layers: ['h3-fill'] });
+          if (feats.length === 0) {
+            statsEl.textContent = 'Zoom to study area to see H3 coverage stats.';
+            return;
+          }
+          const covered = feats.filter(f => f.properties[field] === true || f.properties[field] === 'true').length;
+          const pct = Math.round((covered / feats.length) * 100);
+          statsEl.innerHTML = `Visible cells: <strong>${feats.length}</strong> · Covered: <strong>${covered} (${pct}%)</strong>`;
+        }
+        map.on('idle', updateH3Stats);
+        document.getElementById('resolutionSelect').addEventListener('change', () => setTimeout(updateH3Stats, 200));
+        document.getElementById('scenarioSelect').addEventListener('change', () => setTimeout(updateH3Stats, 200));
 
         // 3. Services (Static GeoJSON)
         const srvRes = await fetch('data/services.geojson');
