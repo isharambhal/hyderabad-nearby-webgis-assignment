@@ -1,446 +1,744 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hyderabad | Healthcare Accessibility WebGIS</title>
-  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hyderabad Healthcare & Nearby Services WebGIS</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
   <style>
     :root {
-      --navy: #102b46;
-      --navy-2: #173d5c;
-      --teal: #13a89e;
-      --ink: #1c2d3d;
-      --muted: #65778a;
-      --line: #e1e8ef;
-      --panel: #ffffff;
-      --canvas: #f2f6fa;
-      --green: #21966f;
-      --amber: #e6a23c;
-      --red: #df554e;
-      --shadow: 0 8px 28px rgba(20, 43, 66, .10);
+      --bg-glass: rgba(15, 23, 42, 0.84);
+      --bg-card: rgba(30, 41, 59, 0.72);
+      --border-glass: rgba(148, 163, 184, 0.22);
+      --text-primary: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --accent-soft: rgba(16, 185, 129, 0.16);
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 14px;
     }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; margin: 0; }
-    body {
-      font-family: Inter, "Segoe UI", Arial, sans-serif;
-      color: var(--ink);
-      background: var(--canvas);
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
       overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f172a;
+      color: var(--text-primary);
     }
-    .topbar {
-      height: 66px;
-      padding: 0 22px;
+
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* Floating Top Brand Pill */
+    .top-bar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      max-width: calc(100vw - 80px);
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-pill {
+      font-size: 0.72rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      white-space: nowrap;
+    }
+
+    .toggle-panel-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border-glass);
+      color: var(--text-primary);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .toggle-panel-btn:hover { background: rgba(255, 255, 255, 0.16); }
+
+    /* Compact Floating Drawer */
+    .drawer {
+      position: fixed;
+      top: 72px;
+      left: 14px;
+      z-index: 19;
+      width: 330px;
+      max-height: calc(100vh - 90px);
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    .drawer.collapsed {
+      transform: translateX(-360px);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border-glass);
+      background: rgba(15, 23, 42, 0.5);
+    }
+
+    .tab-btn {
+      padding: 10px 6px;
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+
+    .tab-btn.active {
+      color: var(--text-primary);
+      border-bottom-color: var(--accent);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .tab-content {
+      padding: 14px;
+      overflow-y: auto;
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tab-content.active { display: flex; }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn {
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-glass);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn:hover { background: rgba(51, 65, 85, 0.85); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #022c22;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-active {
+      outline: 2px solid var(--warn);
+      background: rgba(245, 158, 11, 0.2);
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-glass);
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text-primary);
+      font-size: 0.82rem;
+      outline: none;
+    }
+
+    .layer-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      color: #fff;
-      background: linear-gradient(115deg, var(--navy), var(--navy-2));
-      box-shadow: 0 3px 14px rgba(10, 31, 51, .2);
-      position: relative;
-      z-index: 5;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-glass);
+      font-size: 0.82rem;
+      cursor: pointer;
     }
-    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-    .brand-mark {
-      width: 38px; height: 38px; border-radius: 12px;
-      display: grid; place-items: center;
-      color: white; font-size: 19px; font-weight: 800;
-      background: linear-gradient(145deg, #21b7a9, #087d91);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.3);
-      flex: 0 0 auto;
+
+    .layer-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
-    .brand h1 { margin: 0; font-size: 17px; letter-spacing: .1px; font-weight: 700; }
-    .brand p { margin: 3px 0 0; color: #c5d7e5; font-size: 11px; }
-    .top-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-    .top-pill {
-      border: 1px solid rgba(255,255,255,.2);
-      background: rgba(255,255,255,.09);
-      color: #e9f5fb;
-      border-radius: 999px;
-      padding: 7px 10px;
-      font-size: 11px;
-      white-space: nowrap;
+
+    .swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      flex-shrink: 0;
     }
-    .workspace {
-      height: calc(100% - 66px);
-      display: grid;
-      grid-template-columns: 300px minmax(0, 1fr);
-      gap: 0;
-    }
-    .sidebar {
-      padding: 17px 15px 20px;
+
+    .results-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 280px;
       overflow-y: auto;
-      background: #f7f9fc;
-      border-right: 1px solid #dce5ed;
-      z-index: 2;
     }
-    .intro { padding: 2px 3px 14px; }
-    .eyebrow {
-      color: #168f8c; font-size: 10px; font-weight: 800;
-      letter-spacing: 1.2px; text-transform: uppercase;
+
+    .result-item {
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-glass);
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.1s;
     }
-    .intro h2 { margin: 6px 0 5px; font-size: 19px; color: var(--navy); }
-    .intro p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
-    .panel {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 13px;
-      padding: 14px;
-      margin: 0 0 12px;
-      box-shadow: 0 3px 12px rgba(23, 54, 82, .035);
+
+    .result-item:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
     }
-    .panel-heading {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 8px; margin-bottom: 11px;
+
+    .result-name {
+      font-size: 0.83rem;
+      font-weight: 600;
+      margin-bottom: 3px;
     }
-    .panel h3 { margin: 0; font-size: 12px; color: var(--navy); letter-spacing: .25px; }
-    .step-tag {
-      color: #168f8c; background: #e8f7f5; border-radius: 999px;
-      padding: 4px 7px; font-size: 9px; font-weight: 700;
+
+    .result-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.73rem;
+      color: var(--text-muted);
     }
-    .layer-row {
-      display: flex; align-items: center; gap: 9px;
-      padding: 8px 0; margin: 0; font-size: 12px; color: #34495d;
-      border-top: 1px solid #f0f3f6; cursor: pointer;
+
+    .dist-badge {
+      color: #6ee7b7;
+      font-weight: 600;
     }
-    .layer-row:first-of-type { border-top: 0; }
-    input[type="checkbox"] { accent-color: #0d9992; width: 15px; height: 15px; margin: 0; }
-    .layer-symbol { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; }
-    .layer-symbol.dot { border-radius: 50%; }
-    select, button {
-      width: 100%; border-radius: 8px; font: inherit;
+
+    .hint-box {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px dashed var(--border-glass);
     }
-    select {
-      padding: 10px 11px; border: 1px solid #d7e1e9;
-      background: #fbfdff; color: #263b4e; font-size: 12px;
-      outline: none;
-    }
-    select:focus { border-color: #19a69d; box-shadow: 0 0 0 3px rgba(25,166,157,.12); }
-    .field-label {
-      display: block; font-size: 10px; color: var(--muted);
-      margin: 10px 0 6px; font-weight: 700; text-transform: uppercase; letter-spacing: .55px;
-    }
-    .legend-item {
-      display: flex; align-items: center; gap: 9px;
-      color: #4d6072; font-size: 11px; margin: 9px 0;
-    }
-    .legend-swatch {
-      width: 15px; height: 15px; border: 1px solid rgba(34,52,69,.18);
-      border-radius: 4px; flex: 0 0 auto;
-    }
-    .legend-swatch.circle { border-radius: 50%; }
-    .status-line { display: flex; align-items: flex-start; gap: 8px; }
-    .status-dot {
-      width: 8px; height: 8px; background: #19a77b; border-radius: 50%;
-      margin-top: 4px; flex: 0 0 auto; box-shadow: 0 0 0 3px #e7f7f1;
-    }
-    #status { margin: 0; color: #53677a; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
-    .zoom-btn {
-      margin-top: 12px; padding: 10px 12px; border: 0;
-      background: linear-gradient(110deg, #087f8c, #12a69a);
-      color: white; font-size: 12px; font-weight: 700;
-      cursor: pointer; box-shadow: 0 5px 12px rgba(10,145,140,.18);
-      transition: transform .15s, box-shadow .15s;
-    }
-    .zoom-btn:hover { transform: translateY(-1px); box-shadow: 0 7px 15px rgba(10,145,140,.24); }
-    .map-wrap { position: relative; min-width: 0; min-height: 0; background: #dce7ec; }
-    #map { position: absolute; inset: 0; }
-    .map-caption {
-      position: absolute; z-index: 1; top: 14px; left: 14px;
-      padding: 9px 12px; border: 1px solid rgba(255,255,255,.75);
-      border-radius: 10px; background: rgba(255,255,255,.93);
-      box-shadow: var(--shadow); pointer-events: none;
-    }
-    .map-caption strong { display: block; color: var(--navy); font-size: 11px; }
-    .map-caption span { display: block; margin-top: 3px; color: #718294; font-size: 10px; }
+
     .maplibregl-popup-content {
-      border-radius: 10px; padding: 12px 14px;
-      box-shadow: 0 8px 24px rgba(16,43,70,.18);
-      font: 12px/1.5 "Segoe UI", Arial, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.82rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
     }
-    .maplibregl-popup-close-button { padding: 4px 8px; font-size: 16px; }
-    @media(max-width: 760px) {
-      body { overflow: auto; }
-      .topbar { height: auto; min-height: 62px; padding: 10px 13px; }
-      .brand h1 { font-size: 14px; }
-      .top-meta { display: none; }
-      .workspace { height: auto; min-height: calc(100% - 62px); grid-template-columns: 1fr; }
-      .sidebar { order: 2; border-right: 0; border-top: 1px solid var(--line); }
-      .map-wrap { order: 1; height: 58vh; min-height: 360px; }
+    .maplibregl-popup-close-button { color: #94a3b8; font-size: 16px; padding: 4px 8px; }
+
+    @media (max-width: 640px) {
+      .drawer { width: calc(100vw - 28px); max-height: 55vh; }
+      .status-pill { display: none; }
     }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark">H</div>
-      <div>
-        <h1>Hyderabad Healthcare Accessibility</h1>
-        <p>Geospatial decision-support map · Serilingampally & Hafeezpet</p>
-      </div>
+  <div id="map"></div>
+
+  <div class="top-bar">
+    <span class="brand-dot"></span>
+    <span class="brand-title">Hyderabad Nearby &amp; Healthcare WebGIS</span>
+    <span id="status" class="status-pill">Loading map…</span>
+    <button id="togglePanelBtn" class="toggle-panel-btn" title="Toggle panel">Hide</button>
+  </div>
+
+  <aside id="drawer" class="drawer">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="nearby">Nearby</button>
+      <button class="tab-btn" data-tab="layers">Layers</button>
+      <button class="tab-btn" data-tab="h3">H3 Grid</button>
     </div>
-    <div class="top-meta">
-      <span class="top-pill">POSTGIS</span>
-      <span class="top-pill">GEOSERVER</span>
-      <span class="top-pill">OGC API</span>
-      <span class="top-pill">MAPLIBRE</span>
-    </div>
-  </header>
 
-  <main class="workspace">
-    <aside class="sidebar">
-      <div class="intro">
-        <div class="eyebrow">Interactive WebGIS</div>
-        <h2>Map controls</h2>
-        <p>Explore healthcare locations and compare walking-access coverage across H3 cells.</p>
+    <!-- NEARBY TAB -->
+    <div id="tab-nearby" class="tab-content active">
+      <div class="btn-row">
+        <button id="locateBtn" class="btn btn-primary">📍 My Location</button>
+        <button id="pickBtn" class="btn">🗺️ Pick on Map</button>
       </div>
 
-      <section class="panel">
-        <div class="panel-heading"><h3>MAP LAYERS</h3><span class="step-tag">01 · DISPLAY</span></div>
-        <label class="layer-row"><input type="checkbox" id="h3Toggle" checked><span class="layer-symbol" style="background:#21966f"></span>H3 accessibility grid</label>
-        <label class="layer-row"><input type="checkbox" id="serviceToggle" checked><span class="layer-symbol dot" style="background:#df554e"></span>Healthcare services</label>
-        <label class="layer-row"><input type="checkbox" id="boundaryToggle" checked><span class="layer-symbol" style="background:#4d8cae"></span>Study area boundary (WMS)</label>
-        <label class="layer-row"><input type="checkbox" id="buildingToggle"><span class="layer-symbol" style="background:#8493a1"></span>Buildings (WFS GeoJSON)</label>
-        <p style="font-size:10px;color:#8392a0;line-height:1.4;margin:7px 0 0 24px">Building features are fetched only when this layer is switched on.</p>
-      </section>
-
-      <section class="panel">
-        <div class="panel-heading"><h3>ACCESSIBILITY ANALYSIS</h3><span class="step-tag">02 · COMPARE</span></div>
-        <label class="field-label" for="resolution">H3 grid resolution</label>
-        <select id="resolution">
-          <option value="9" selected>Resolution 9 · finer cells</option>
-          <option value="8">Resolution 8 · larger cells</option>
-        </select>
-        <label class="field-label" for="scenario">Coverage scenario</label>
-        <select id="scenario">
-          <option value="network_covered_4_8">Walking network · 4.8 km/h</option>
-          <option value="network_covered_3_6">Walking network · 3.6 km/h</option>
-          <option value="buffer_covered_4_8">Straight-line buffer · 4.8 km/h</option>
-        </select>
-      </section>
-
-      <section class="panel">
-        <div class="panel-heading"><h3>MAP LEGEND</h3><span class="step-tag">03 · INTERPRET</span></div>
-        <div class="legend-item"><span class="legend-swatch" style="background:#21966f"></span>Covered H3 cell</div>
-        <div class="legend-item"><span class="legend-swatch" style="background:#e6a23c"></span>Not covered H3 cell</div>
-        <div class="legend-item"><span class="legend-swatch circle" style="background:#df554e"></span>Healthcare service location</div>
-        <div class="legend-item"><span class="legend-swatch" style="background:#8493a1"></span>Building footprint</div>
-        <div class="legend-item"><span class="legend-swatch" style="background:#4d8cae"></span>Study area WMS overlay</div>
-      </section>
-
-      <section class="panel">
-        <div class="panel-heading"><h3>MAP STATUS</h3><span class="step-tag">LIVE</span></div>
-        <div class="status-line">
-          <span class="status-dot"></span>
-          <p id="status">Connecting to map services…</p>
+      <div class="btn-row">
+        <div class="field-group">
+          <label class="field-label" for="radiusSelect">Radius</label>
+          <select id="radiusSelect">
+            <option value="1000">1 km</option>
+            <option value="2000" selected>2 km</option>
+            <option value="5000">5 km</option>
+            <option value="10000">10 km</option>
+            <option value="50000">50 km</option>
+          </select>
         </div>
-        <button class="zoom-btn" id="zoomButton" type="button">⌖ &nbsp; Zoom to study area</button>
-      </section>
-    </aside>
-
-    <section class="map-wrap">
-      <div id="map"></div>
-      <div class="map-caption">
-        <strong>Study area · Hyderabad, Telangana</strong>
-        <span>Ward 106 Serilingampally · Ward 109 Hafeezpet</span>
+        <div class="field-group">
+          <label class="field-label" for="categorySelect">Category</label>
+          <select id="categorySelect">
+            <option value="ALL">All services</option>
+          </select>
+        </div>
       </div>
-    </section>
-  </main>
 
-<script>
-  const CENTER = [78.3377, 17.4671];
-  const h3Tiles = 'http://localhost:7800/public.phase3_h3_access/{z}/{x}/{y}.pbf';
-  const serviceUrl = 'http://localhost:9000/collections/public.phase2_services/items?limit=10000';
-  const buildingUrl = 'http://localhost:8085/geoserver/hyderabad/ows?' +
-    'service=WFS&version=2.0.0&request=GetFeature&' +
-    'typeNames=hyderabad:phase2_buildings&outputFormat=application/json';
-  const wmsUrl = 'http://localhost:8085/geoserver/hyderabad/wms?' +
-    'service=WMS&version=1.1.1&request=GetMap&' +
-    'layers=hyderabad:phase2_study_area&styles=&' +
-    'format=image/png&transparent=true&srs=EPSG:3857&' +
-    'width=256&height=256&bbox={bbox-epsg-3857}';
+      <div id="nearbySummary" class="hint-box">
+        Click <strong>My Location</strong> to find services near you, or <strong>Pick on Map</strong> and click anywhere.
+      </div>
 
-  const statusElement = document.getElementById('status');
-  const setStatus = (message) => { statusElement.textContent = message; };
+      <div id="resultsList" class="results-list"></div>
+    </div>
 
-  const map = new maplibregl.Map({
-    container: 'map',
-    center: CENTER,
-    zoom: 13,
-    style: {
-      version: 8,
-      sources: {
-        osm: {
-          type: 'raster',
-          tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-          tileSize: 256,
-          attribution: '© OpenStreetMap contributors'
-        }
-      },
-      layers: [{ id: 'osm-basemap', type: 'raster', source: 'osm' }]
-    }
-  });
+    <!-- LAYERS TAB -->
+    <div id="tab-layers" class="tab-content">
+      <label class="layer-row">
+        <span class="layer-left"><span class="swatch" style="background:#10b981;"></span>H3 Accessibility Grid</span>
+        <input type="checkbox" id="h3Toggle" checked />
+      </label>
+      <label class="layer-row">
+        <span class="layer-left"><span class="swatch" style="background:#ef4444;border-radius:50%;"></span>Services &amp; Facilities</span>
+        <input type="checkbox" id="servicesToggle" checked />
+      </label>
+      <label class="layer-row">
+        <span class="layer-left"><span class="swatch" style="background:#38bdf8;"></span>Study Area Wards</span>
+        <input type="checkbox" id="wardsToggle" checked />
+      </label>
+      <div class="hint-box">
+        All layers are served from static PMTiles &amp; GeoJSON—zero local server dependencies.
+      </div>
+    </div>
 
-  map.addControl(new maplibregl.NavigationControl(), 'top-right');
-  map.addControl(new maplibregl.ScaleControl(), 'bottom-right');
+    <!-- H3 GRID TAB -->
+    <div id="tab-h3" class="tab-content">
+      <div class="field-group">
+        <label class="field-label" for="resolutionSelect">H3 Resolution</label>
+        <select id="resolutionSelect">
+          <option value="8">Resolution 8 (Coarser)</option>
+          <option value="9" selected>Resolution 9 (Finer)</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="scenarioSelect">Coverage Scenario</label>
+        <select id="scenarioSelect">
+          <option value="network_covered_4_8" selected>Walking network · 4.8 km/h</option>
+          <option value="network_covered_3_5">Walking network · 3.5 km/h</option>
+          <option value="euclidean_covered">Euclidean buffer</option>
+        </select>
+      </div>
+      <div class="hint-box">
+        <span style="color:#10b981;font-weight:700;">■</span> Covered H3 cell &nbsp;
+        <span style="color:#f59e0b;font-weight:700;">■</span> Not covered
+      </div>
+    </div>
+  </aside>
 
-  let buildingsLoaded = false;
-  let serviceCount = 0;
+  <script>
+    const CENTER = [78.3377, 17.4671];
+    const statusEl = document.getElementById('status');
+    const setStatus = (msg) => { statusEl.textContent = msg; };
 
-  function updateH3Style() {
-    if (!map.getLayer('h3-fill')) return;
-    const field = document.getElementById('scenario').value;
-    const resolution = Number(document.getElementById('resolution').value);
-    map.setFilter('h3-fill', ['==', ['get', 'resolution'], resolution]);
-    map.setPaintProperty('h3-fill', 'fill-color', [
-      'case', ['==', ['get', field], true], '#21966f', '#e6a23c'
-    ]);
-  }
+    // Register PMTiles protocol for static H3 vector tiles
+    const protocol = new pmtiles.Protocol();
+    maplibregl.addProtocol('pmtiles', protocol.tile);
 
-  function safeText(value, fallback) {
-    return value === null || value === undefined || value === '' ? fallback : String(value);
-  }
-
-  map.on('load', async () => {
-    // Add WMS first so that the H3 grid is drawn above it rather than hidden underneath.
-    map.addSource('study-wms', { type: 'raster', tiles: [wmsUrl], tileSize: 256 });
-    map.addLayer({
-      id: 'study-boundary',
-      type: 'raster',
-      source: 'study-wms',
-      paint: { 'raster-opacity': 0.25 }
-    });
-
-    map.addSource('h3', {
-      type: 'vector',
-      tiles: [h3Tiles],
-      minzoom: 0,
-      maxzoom: 22
-    });
-    map.addLayer({
-      id: 'h3-fill',
-      type: 'fill',
-      source: 'h3',
-      'source-layer': 'public.phase3_h3_access',
-      paint: {
-        'fill-color': [
-          'case', ['==', ['get', 'network_covered_4_8'], true], '#21966f', '#e6a23c'
-        ],
-        'fill-opacity': 0.58,
-        'fill-outline-color': '#ffffff'
+    const map = new maplibregl.Map({
+      container: 'map',
+      center: CENTER,
+      zoom: 12.5,
+      style: {
+        version: 8,
+        sources: {
+          osm: {
+            type: 'raster',
+            tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            attribution: '© OpenStreetMap contributors'
+          }
+        },
+        layers: [{ id: 'osm-basemap', type: 'raster', source: 'osm' }]
       }
     });
-    updateH3Style();
 
-    try {
-      const response = await fetch(serviceUrl);
-      if (!response.ok) throw new Error('Healthcare API HTTP ' + response.status);
-      const serviceData = await response.json();
-      serviceCount = Array.isArray(serviceData.features) ? serviceData.features.length : 0;
+    map.addControl(new maplibregl.NavigationControl(), 'top-right');
+    map.addControl(new maplibregl.ScaleControl(), 'bottom-right');
 
-      map.addSource('services', { type: 'geojson', data: serviceData });
-      map.addLayer({
-        id: 'services-points',
-        type: 'circle',
-        source: 'services',
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 15, 7],
-          'circle-color': '#df554e',
-          'circle-stroke-color': '#ffffff',
-          'circle-stroke-width': 1.7
-        }
+    let allServices = [];
+    let userLocation = null;
+    let pickMode = false;
+    let userMarker = null;
+
+    // UI Tabs & Drawer Toggle
+    const drawer = document.getElementById('drawer');
+    const togglePanelBtn = document.getElementById('togglePanelBtn');
+    togglePanelBtn.addEventListener('click', () => {
+      drawer.classList.toggle('collapsed');
+      togglePanelBtn.textContent = drawer.classList.contains('collapsed') ? 'Show' : 'Hide';
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
       });
+    });
 
-      map.on('click', 'services-points', (event) => {
-        const p = event.features[0].properties || {};
-        const content = document.createElement('div');
-        const title = document.createElement('strong');
-        title.textContent = safeText(p.name, 'Healthcare service');
-        const category = document.createElement('div');
-        category.textContent = 'Category: ' + safeText(p.category, 'Not available');
-        content.append(title, category);
-        new maplibregl.Popup({ offset: 10 })
-          .setLngLat(event.lngLat)
-          .setDOMContent(content)
-          .addTo(map);
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function createCircleGeoJSON(lon, lat, radiusMeters, steps = 64) {
+      const coords = [];
+      const earthRadius = 6371000;
+      const latRad = lat * Math.PI / 180;
+      const lonRad = lon * Math.PI / 180;
+      const d = radiusMeters / earthRadius;
+      for (let i = 0; i <= steps; i++) {
+        const brng = (2 * Math.PI * i) / steps;
+        const pLat = Math.asin(Math.sin(latRad) * Math.cos(d) + Math.cos(latRad) * Math.sin(d) * Math.cos(brng));
+        const pLon = lonRad + Math.atan2(Math.sin(brng) * Math.sin(d) * Math.cos(latRad), Math.cos(d) - Math.sin(latRad) * Math.sin(pLat));
+        coords.push([pLon * 180 / Math.PI, pLat * 180 / Math.PI]);
+      }
+      return {
+        type: 'FeatureCollection',
+        features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [coords] }, properties: {} }]
+      };
+    }
+
+    function formatDist(m) {
+      return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    function updateNearbySearch() {
+      if (!userLocation || allServices.length === 0) return;
+      const [lon, lat] = userLocation;
+      const radius = Number(document.getElementById('radiusSelect').value);
+      const category = document.getElementById('categorySelect').value;
+
+      if (map.getSource('search-radius')) {
+        map.getSource('search-radius').setData(createCircleGeoJSON(lon, lat, radius));
+      }
+
+      const filtered = allServices
+        .filter(f => category === 'ALL' || f.properties.category === category)
+        .map(f => {
+          const [fLon, fLat] = f.geometry.coordinates;
+          return { feature: f, dist: haversineMeters(lat, lon, fLat, fLon) };
+        })
+        .sort((a, b) => a.dist - b.dist);
+
+      const within = filtered.filter(x => x.dist <= radius);
+      const displayList = (within.length > 0 ? within : filtered.slice(0, 10)).slice(0, 30);
+
+      if (map.getSource('nearby-highlights')) {
+        map.getSource('nearby-highlights').setData({
+          type: 'FeatureCollection',
+          features: within.map(x => x.feature)
+        });
+      }
+
+      const summary = document.getElementById('nearbySummary');
+      if (within.length > 0) {
+        summary.innerHTML = `Found <strong>${within.length}</strong> service(s) within <strong>${formatDist(radius)}</strong>.`;
+      } else {
+        summary.innerHTML = `No services within ${formatDist(radius)} of this point. Showing the <strong>${displayList.length} closest</strong> in Hyderabad:`;
+      }
+
+      const listEl = document.getElementById('resultsList');
+      listEl.innerHTML = '';
+      displayList.forEach(({ feature, dist }) => {
+        const p = feature.properties;
+        const item = document.createElement('div');
+        item.className = 'result-item';
+        item.innerHTML = `
+          <div class="result-name">${esc(p.name || 'Unnamed Service')}</div>
+          <div class="result-meta">
+            <span>${esc(p.category || 'Service')}</span>
+            <span class="dist-badge">${formatDist(dist)}</span>
+          </div>
+        `;
+        item.addEventListener('click', () => {
+          const [fLon, fLat] = feature.geometry.coordinates;
+          map.flyTo({ center: [fLon, fLat], zoom: 16 });
+          new maplibregl.Popup()
+            .setLngLat([fLon, fLat])
+            .setHTML(`<strong>${esc(p.name || 'Service')}</strong><br/>Category: ${esc(p.category || 'N/A')}<br/>Distance: ${formatDist(dist)}`)
+            .addTo(map);
+        });
+        listEl.appendChild(item);
       });
-      map.on('mouseenter', 'services-points', () => { map.getCanvas().style.cursor = 'pointer'; });
-      map.on('mouseleave', 'services-points', () => { map.getCanvas().style.cursor = ''; });
-    } catch (error) {
-      console.error('Healthcare API error:', error);
-      setStatus('Healthcare API error: ' + error.message);
     }
 
-    async function loadBuildings() {
-      if (buildingsLoaded) return;
-      const response = await fetch(buildingUrl);
-      if (!response.ok) throw new Error('Building WFS HTTP ' + response.status);
-      const data = await response.json();
-      if (!data || !Array.isArray(data.features)) {
-        throw new Error('WFS response did not contain a GeoJSON features array.');
+    function setUserLocation(lon, lat, fly = true) {
+      userLocation = [lon, lat];
+      if (!userMarker) {
+        userMarker = new maplibregl.Marker({ color: '#38bdf8' }).setLngLat([lon, lat]).addTo(map);
+      } else {
+        userMarker.setLngLat([lon, lat]);
       }
-      map.addSource('buildings', { type: 'geojson', data });
-      map.addLayer({
-        id: 'building-polygons',
-        type: 'fill',
-        source: 'buildings',
-        paint: {
-          'fill-color': '#8493a1',
-          'fill-opacity': 0.25,
-          'fill-outline-color': '#536575'
-        }
-      }, map.getLayer('h3-fill') ? 'h3-fill' : undefined);
-      buildingsLoaded = true;
+      if (fly) map.flyTo({ center: [lon, lat], zoom: 14 });
+      updateNearbySearch();
     }
 
-    document.getElementById('h3Toggle').addEventListener('change', (e) => {
-      map.setLayoutProperty('h3-fill', 'visibility', e.target.checked ? 'visible' : 'none');
-    });
-    document.getElementById('serviceToggle').addEventListener('change', (e) => {
-      if (map.getLayer('services-points')) {
-        map.setLayoutProperty('services-points', 'visibility', e.target.checked ? 'visible' : 'none');
+    document.getElementById('locateBtn').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        setStatus('Geolocation not supported');
+        return;
       }
+      setStatus('Getting your location…');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          setStatus('Location found');
+          setUserLocation(pos.coords.longitude, pos.coords.latitude, true);
+        },
+        () => {
+          setStatus('Location denied · Use Pick on Map');
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
     });
-    document.getElementById('boundaryToggle').addEventListener('change', (e) => {
-      map.setLayoutProperty('study-boundary', 'visibility', e.target.checked ? 'visible' : 'none');
+
+    const pickBtn = document.getElementById('pickBtn');
+    pickBtn.addEventListener('click', () => {
+      pickMode = !pickMode;
+      pickBtn.classList.toggle('btn-active', pickMode);
+      map.getCanvas().style.cursor = pickMode ? 'crosshair' : '';
     });
-    document.getElementById('buildingToggle').addEventListener('change', async (e) => {
-      const checkbox = e.target;
+
+    map.on('click', e => {
+      if (!pickMode) return;
+      pickMode = false;
+      pickBtn.classList.remove('btn-active');
+      map.getCanvas().style.cursor = '';
+      setUserLocation(e.lngLat.lng, e.lngLat.lat, false);
+    });
+
+    document.getElementById('radiusSelect').addEventListener('change', updateNearbySearch);
+    document.getElementById('categorySelect').addEventListener('change', updateNearbySearch);
+
+    function updateH3Style() {
+      if (!map.getLayer('h3-fill')) return;
+      const field = document.getElementById('scenarioSelect').value;
+      const resolution = Number(document.getElementById('resolutionSelect').value);
+      map.setFilter('h3-fill', ['==', ['get', 'resolution'], resolution]);
+      map.setPaintProperty('h3-fill', 'fill-color', [
+        'case', ['==', ['get', field], true], '#10b981', '#f59e0b'
+      ]);
+    }
+
+    document.getElementById('resolutionSelect').addEventListener('change', updateH3Style);
+    document.getElementById('scenarioSelect').addEventListener('change', updateH3Style);
+
+    map.on('load', async () => {
       try {
-        if (checkbox.checked) {
-          checkbox.disabled = true;
-          setStatus('Loading building footprints from GeoServer WFS…');
-          await loadBuildings();
-          map.setLayoutProperty('building-polygons', 'visibility', 'visible');
-          setStatus('Healthcare features: ' + serviceCount + '. Buildings loaded.');
-        } else if (map.getLayer('building-polygons')) {
-          map.setLayoutProperty('building-polygons', 'visibility', 'none');
-          setStatus('Healthcare features: ' + serviceCount + '. Buildings hidden.');
+        // 1. Study Area Wards (Static GeoJSON)
+        const wardsRes = await fetch('data/wards.geojson');
+        if (wardsRes.ok) {
+          const wardsData = await wardsRes.json();
+          map.addSource('wards', { type: 'geojson', data: wardsData });
+          map.addLayer({
+            id: 'wards-fill',
+            type: 'fill',
+            source: 'wards',
+            paint: { 'fill-color': '#38bdf8', 'fill-opacity': 0.08 }
+          });
+          map.addLayer({
+            id: 'wards-line',
+            type: 'line',
+            source: 'wards',
+            paint: { 'line-color': '#38bdf8', 'line-width': 1.5, 'line-opacity': 0.65 }
+          });
         }
-      } catch (error) {
-        checkbox.checked = false;
-        console.error('Building WFS error:', error);
-        alert('Could not load buildings: ' + error.message);
-        setStatus('Building layer error: ' + error.message);
-      } finally {
-        checkbox.disabled = false;
+
+        // 2. H3 Accessibility Grid (Static PMTiles)
+        map.addSource('h3', {
+          type: 'vector',
+          url: 'pmtiles://tiles/h3_access.pmtiles'
+        });
+        map.addLayer({
+          id: 'h3-fill',
+          type: 'fill',
+          source: 'h3',
+          'source-layer': 'public.phase3_h3_access',
+          paint: {
+            'fill-color': ['case', ['==', ['get', 'network_covered_4_8'], true], '#10b981', '#f59e0b'],
+            'fill-opacity': 0.45,
+            'fill-outline-color': 'rgba(255,255,255,0.4)'
+          }
+        });
+        updateH3Style();
+
+        // 3. Services (Static GeoJSON)
+        const srvRes = await fetch('data/services.geojson');
+        if (srvRes.ok) {
+          const srvData = await srvRes.json();
+          allServices = srvData.features || [];
+
+          const cats = [...new Set(allServices.map(f => f.properties.category).filter(Boolean))].sort();
+          const catSelect = document.getElementById('categorySelect');
+          cats.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c;
+            opt.textContent = c;
+            catSelect.appendChild(opt);
+          });
+
+          map.addSource('services', { type: 'geojson', data: srvData });
+          map.addLayer({
+            id: 'services-points',
+            type: 'circle',
+            source: 'services',
+            paint: {
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 3, 15, 6.5],
+              'circle-color': '#ef4444',
+              'circle-stroke-width': 1.2,
+              'circle-stroke-color': '#ffffff'
+            }
+          });
+
+          map.on('click', 'services-points', e => {
+            if (pickMode) return;
+            const f = e.features[0];
+            const p = f.properties;
+            new maplibregl.Popup()
+              .setLngLat(f.geometry.coordinates)
+              .setHTML(`<strong>${esc(p.name || 'Service')}</strong><br/>Category: ${esc(p.category || 'N/A')}`)
+              .addTo(map);
+          });
+          map.on('mouseenter', 'services-points', () => { if (!pickMode) map.getCanvas().style.cursor = 'pointer'; });
+          map.on('mouseleave', 'services-points', () => { if (!pickMode) map.getCanvas().style.cursor = ''; });
+        }
+
+        // 4. Nearby Search Radius & Highlight Layers
+        map.addSource('search-radius', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        map.addLayer({
+          id: 'search-radius-fill',
+          type: 'fill',
+          source: 'search-radius',
+          paint: { 'fill-color': '#38bdf8', 'fill-opacity': 0.12 }
+        });
+        map.addLayer({
+          id: 'search-radius-line',
+          type: 'line',
+          source: 'search-radius',
+          paint: { 'line-color': '#38bdf8', 'line-width': 2, 'line-dasharray': [2, 2] }
+        });
+
+        map.addSource('nearby-highlights', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        map.addLayer({
+          id: 'nearby-highlights-points',
+          type: 'circle',
+          source: 'nearby-highlights',
+          paint: {
+            'circle-radius': 8,
+            'circle-color': '#10b981',
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#ffffff'
+          }
+        });
+
+        // Layer toggles
+        document.getElementById('h3Toggle').addEventListener('change', e => {
+          map.setLayoutProperty('h3-fill', 'visibility', e.target.checked ? 'visible' : 'none');
+        });
+        document.getElementById('servicesToggle').addEventListener('change', e => {
+          map.setLayoutProperty('services-points', 'visibility', e.target.checked ? 'visible' : 'none');
+        });
+        document.getElementById('wardsToggle').addEventListener('change', e => {
+          const v = e.target.checked ? 'visible' : 'none';
+          if (map.getLayer('wards-fill')) map.setLayoutProperty('wards-fill', 'visibility', v);
+          if (map.getLayer('wards-line')) map.setLayoutProperty('wards-line', 'visibility', v);
+        });
+
+        setStatus(`Ready · ${allServices.length.toLocaleString()} services`);
+      } catch (err) {
+        console.error(err);
+        setStatus('Loaded with partial data');
       }
     });
-
-    document.getElementById('scenario').addEventListener('change', updateH3Style);
-    document.getElementById('resolution').addEventListener('change', updateH3Style);
-    document.getElementById('zoomButton').addEventListener('click', () => {
-      map.flyTo({ center: CENTER, zoom: 13, essential: true });
-    });
-
-    setStatus('Connected · ' + serviceCount + ' healthcare features. H3 tiles and study-area WMS enabled.');
-  });
-
-  map.on('error', (event) => {
-    console.warn('Map service/rendering message:', event.error || event);
-  });
-</script>
+  </script>
 </body>
 </html>
