@@ -494,8 +494,36 @@
       return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
 
-    function updateNearbySearch() {
-      if (!userLocation || allServices.length === 0) return;
+    async function fetchOverpassNearby(lat, lon, radius, category) {
+      const r = Math.min(radius, 15000);
+      const catFilter = category === 'ALL'
+        ? '["amenity"]["name"]'
+        : `["amenity"~"hospital|clinic|pharmacy|doctors|dentist|school|college|library|fuel|bank|atm|restaurant|cafe|place_of_worship",i]["name"]`;
+      const query = `[out:json][timeout:12];(node${catFilter}(around:${r},${lat},${lon});way${catFilter}(around:${r},${lat},${lon}););out center 80;`;
+      const res = await fetch('https://overpass-api.de/api/interpreter', {
+        method: 'POST',
+        body: 'data=' + encodeURIComponent(query)
+      });
+      if (!res.ok) throw new Error('Overpass HTTP ' + res.status);
+      const data = await res.json();
+      return (data.elements || []).map(el => {
+        const elLat = el.lat ?? el.center?.lat;
+        const elLon = el.lon ?? el.center?.lon;
+        if (elLat == null || elLon == null) return null;
+        const tags = el.tags || {};
+        const rawType = tags.healthcare || tags.amenity || tags.shop || 'Service';
+        const niceType = rawType.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        const name = tags.name || tags['name:en'] || tags.operator || `${niceType} (${tags['addr:suburb'] || tags['addr:street'] || 'OSM'})`;
+        return {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [elLon, elLat] },
+          properties: { name, category: niceType }
+        };
+      }).filter(Boolean);
+    }
+
+    async function updateNearbySearch() {
+      if (!userLocation) return;
       const [lon, lat] = userLocation;
       const radius = Number(document.getElementById('radiusSelect').value);
       const category = document.getElementById('categorySelect').value;
@@ -504,8 +532,27 @@
         map.getSource('search-radius').setData(createCircleGeoJSON(lon, lat, radius));
       }
 
-      const filtered = allServices
-        .filter(f => category === 'ALL' || f.properties.category === category)
+      const summary = document.getElementById('nearbySummary');
+      summary.innerHTML = 'Querying live OpenStreetMap data…';
+
+      let sourceFeatures = [];
+      let usedLiveOSM = false;
+      try {
+        sourceFeatures = await fetchOverpassNearby(lat, lon, radius, category);
+        usedLiveOSM = sourceFeatures.length > 0;
+      } catch (e) {
+        usedLiveOSM = false;
+      }
+
+      if (!usedLiveOSM) {
+        sourceFeatures = allServices.filter(f => category === 'ALL' || f.properties.category === category);
+      } else if (category !== 'ALL') {
+        const catLower = category.toLowerCase();
+        const catFiltered = sourceFeatures.filter(f => (f.properties.category || '').toLowerCase().includes(catLower));
+        if (catFiltered.length > 0) sourceFeatures = catFiltered;
+      }
+
+      const filtered = sourceFeatures
         .map(f => {
           const [fLon, fLat] = f.geometry.coordinates;
           return { feature: f, dist: haversineMeters(lat, lon, fLat, fLon) };
@@ -522,11 +569,10 @@
         });
       }
 
-      const summary = document.getElementById('nearbySummary');
       if (within.length > 0) {
-        summary.innerHTML = `Found <strong>${within.length}</strong> service(s) within <strong>${formatDist(radius)}</strong>.`;
+        summary.innerHTML = `Found <strong>${within.length}</strong> service(s) within <strong>${formatDist(radius)}</strong>${usedLiveOSM ? ' (live OSM)' : ''}.`;
       } else {
-        summary.innerHTML = `No services within ${formatDist(radius)} of this point. Showing the <strong>${displayList.length} closest</strong> in Hyderabad:`;
+        summary.innerHTML = `No services within ${formatDist(radius)} of this point. Showing the <strong>${displayList.length} closest</strong>:`;
       }
 
       const listEl = document.getElementById('resultsList');
@@ -536,7 +582,7 @@
         const item = document.createElement('div');
         item.className = 'result-item';
         item.innerHTML = `
-          <div class="result-name">${esc(p.name || 'Unnamed Service')}</div>
+          <div class="result-name">${esc(p.name || p.category || 'Service')}</div>
           <div class="result-meta">
             <span>${esc(p.category || 'Service')}</span>
             <span class="dist-badge">${formatDist(dist)}</span>
@@ -547,7 +593,7 @@
           map.flyTo({ center: [fLon, fLat], zoom: 16 });
           new maplibregl.Popup()
             .setLngLat([fLon, fLat])
-            .setHTML(`<strong>${esc(p.name || 'Service')}</strong><br/>Category: ${esc(p.category || 'N/A')}<br/>Distance: ${formatDist(dist)}`)
+            .setHTML(`<strong>${esc(p.name || p.category || 'Service')}</strong><br/>Category: ${esc(p.category || 'N/A')}<br/>Distance: ${formatDist(dist)}`)
             .addTo(map);
         });
         listEl.appendChild(item);
