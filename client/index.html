@@ -500,68 +500,25 @@
     }
 
     async function fetchOverpassNearby(lat, lon, radius, category) {
-      const r = Math.min(radius, 15000);
-      const catMap = {
-        'Hospital': 'hospital',
-        'Clinic': 'clinic',
-        'Pharmacy': 'pharmacy',
-        'Doctors': 'doctors',
-        'Dentist': 'dentist',
-        'School': 'school',
-        'College': 'college',
-        'Library': 'library',
-        'Fuel Station': 'fuel',
-        'Bank': 'bank',
-        'ATM': 'atm',
-        'Restaurant': 'restaurant',
-        'Cafe': 'cafe',
-        'Place of Worship': 'place_of_worship'
-      };
-      const osmAmenity = catMap[category] || (category !== 'ALL' ? category.toLowerCase().replace(/\s+/g, '_') : null);
-      const catFilter = osmAmenity
-        ? `["amenity"="${osmAmenity}"]["name"]`
-        : '["amenity"~"hospital|clinic|pharmacy|doctors|dentist|school|college|library|fuel|bank|atm|restaurant|cafe|place_of_worship",i]["name"]';
-      const query = `[out:json][timeout:12];(node${catFilter}(around:${r},${lat},${lon});way${catFilter}(around:${r},${lat},${lon}););out center 80;`;
-      const body = 'data=' + encodeURIComponent(query);
-      const endpoints = [
-        'https://overpass-api.de/api/interpreter',
-        'https://overpass.kumi.systems/api/interpreter'
-      ];
-      let data = null;
-      for (const url of endpoints) {
-        try {
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
-              'Accept': 'application/json'
-            },
-            body
-          });
-          if (res.ok) {
-            data = await res.json();
-            break;
-          }
-        } catch (e) { /* try next endpoint */ }
-      }
-      if (!data) throw new Error('Overpass API unavailable');
-      return (data.elements || []).map(el => {
-        const elLat = el.lat ?? el.center?.lat;
-        const elLon = el.lon ?? el.center?.lon;
-        if (elLat == null || elLon == null) return null;
-        const tags = el.tags || {};
-        const rawType = tags.healthcare || tags.amenity || tags.shop || 'Service';
-        const niceType = rawType.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-        const rawName = (tags.name || tags['name:en'] || '').trim();
-        const brandOrOp = (tags.brand || tags.operator || '').trim();
-        const isGeneric = !rawName || rawName.toLowerCase() === niceType.toLowerCase();
-        const name = (isGeneric && brandOrOp) ? brandOrOp : (rawName || brandOrOp || niceType);
-        return {
+      const r = Math.min(radius, 25000);
+      const dLat = r / 111320;
+      const dLon = r / (111320 * Math.cos(lat * Math.PI / 180));
+      const viewbox = `${(lon - dLon).toFixed(5)},${(lat + dLat).toFixed(5)},${(lon + dLon).toFixed(5)},${(lat - dLat).toFixed(5)}`;
+      const queryTerm = category === 'ALL' ? 'hospital' : category;
+      const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(queryTerm)}&format=json&limit=30&bounded=1&viewbox=${viewbox}`;
+      const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      if (!res.ok) throw new Error('Nominatim HTTP ' + res.status);
+      const data = await res.json();
+      return (data || [])
+        .filter(item => item.name && item.name.trim() !== '' && item.name.toLowerCase() !== queryTerm.toLowerCase())
+        .map(item => ({
           type: 'Feature',
-          geometry: { type: 'Point', coordinates: [elLon, elLat] },
-          properties: { name, category: niceType }
-        };
-      }).filter(Boolean);
+          geometry: { type: 'Point', coordinates: [parseFloat(item.lon), parseFloat(item.lat)] },
+          properties: {
+            name: item.name,
+            category: category === 'ALL' ? (item.type || 'Service').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : category
+          }
+        }));
     }
 
     async function updateNearbySearch() {
