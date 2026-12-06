@@ -331,6 +331,11 @@
 
     <!-- NEARBY TAB -->
     <div id="tab-nearby" class="tab-content active">
+      <div class="field-label" style="margin-bottom:-4px;">📍 Find Nearby Places</div>
+      <div style="display:flex;gap:6px;">
+        <input id="placeSearchInput" type="text" placeholder="Search area (e.g. Gachibowli)…" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--border-glass);background:rgba(15,23,42,0.85);color:var(--text-primary);font-size:0.82rem;outline:none;" />
+        <button id="placeSearchBtn" class="btn" style="padding:8px 12px;">Go</button>
+      </div>
       <div class="btn-row">
         <button id="locateBtn" class="btn btn-primary">📍 My Location</button>
         <button id="pickBtn" class="btn">🗺️ Pick on Map</button>
@@ -583,7 +588,8 @@
 
       const isNamed = f => {
         const n = (f.properties.name || '').trim();
-        return n !== '' && !n.toLowerCase().includes('unnamed');
+        const c = (f.properties.category || '').trim();
+        return n !== '' && !n.toLowerCase().includes('unnamed') && n.toLowerCase() !== c.toLowerCase();
       };
 
       if (!usedLiveOSM) {
@@ -689,6 +695,29 @@
 
     document.getElementById('radiusSelect').addEventListener('change', updateNearbySearch);
     document.getElementById('categorySelect').addEventListener('change', updateNearbySearch);
+
+    async function searchPlace() {
+      const q = document.getElementById('placeSearchInput').value.trim();
+      if (!q) return;
+      setStatus('Searching place…');
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (data && data.length > 0) {
+          const { lon, lat, display_name } = data[0];
+          setStatus(display_name.split(',')[0]);
+          setUserLocation(parseFloat(lon), parseFloat(lat), true);
+        } else {
+          setStatus('Place not found');
+        }
+      } catch (e) {
+        setStatus('Search unavailable');
+      }
+    }
+    document.getElementById('placeSearchBtn').addEventListener('click', searchPlace);
+    document.getElementById('placeSearchInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') searchPlace();
+    });
 
     function updateH3Style() {
       if (!map.getLayer('h3-fill')) return;
