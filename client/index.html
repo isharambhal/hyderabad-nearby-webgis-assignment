@@ -496,9 +496,26 @@
 
     async function fetchOverpassNearby(lat, lon, radius, category) {
       const r = Math.min(radius, 15000);
-      const catFilter = category === 'ALL'
-        ? '["amenity"]["name"]'
-        : `["amenity"~"hospital|clinic|pharmacy|doctors|dentist|school|college|library|fuel|bank|atm|restaurant|cafe|place_of_worship",i]["name"]`;
+      const catMap = {
+        'Hospital': 'hospital',
+        'Clinic': 'clinic',
+        'Pharmacy': 'pharmacy',
+        'Doctors': 'doctors',
+        'Dentist': 'dentist',
+        'School': 'school',
+        'College': 'college',
+        'Library': 'library',
+        'Fuel Station': 'fuel',
+        'Bank': 'bank',
+        'ATM': 'atm',
+        'Restaurant': 'restaurant',
+        'Cafe': 'cafe',
+        'Place of Worship': 'place_of_worship'
+      };
+      const osmAmenity = catMap[category] || (category !== 'ALL' ? category.toLowerCase().replace(/\s+/g, '_') : null);
+      const catFilter = osmAmenity
+        ? `["amenity"="${osmAmenity}"]["name"]`
+        : '["amenity"~"hospital|clinic|pharmacy|doctors|dentist|school|college|library|fuel|bank|atm|restaurant|cafe|place_of_worship",i]["name"]';
       const query = `[out:json][timeout:12];(node${catFilter}(around:${r},${lat},${lon});way${catFilter}(around:${r},${lat},${lon}););out center 80;`;
       const body = 'data=' + encodeURIComponent(query);
       const endpoints = [
