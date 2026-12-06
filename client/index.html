@@ -9,9 +9,9 @@
   <script src="https://unpkg.com/pmtiles@3.2.0/dist/pmtiles.js"></script>
   <style>
     :root {
-      --bg-glass: rgba(15, 23, 42, 0.84);
-      --bg-card: rgba(30, 41, 59, 0.72);
-      --border-glass: rgba(148, 163, 184, 0.22);
+      --bg-glass: rgba(15, 23, 42, 0.92);
+      --bg-card: rgba(30, 41, 59, 0.85);
+      --border-glass: rgba(148, 163, 184, 0.30);
       --text-primary: #f8fafc;
       --text-muted: #94a3b8;
       --accent: #10b981;
@@ -105,7 +105,8 @@
       top: 72px;
       left: 14px;
       z-index: 19;
-      width: 330px;
+      width: 360px;
+      min-height: 380px;
       max-height: calc(100vh - 90px);
       display: flex;
       flex-direction: column;
@@ -401,6 +402,7 @@
         <span style="color:#10b981;font-weight:700;">■</span> Covered H3 cell &nbsp;
         <span style="color:#f59e0b;font-weight:700;">■</span> Not covered
       </div>
+      <button id="zoomH3Btn" class="btn">🎯 Zoom to H3 Study Area</button>
     </div>
   </aside>
 
@@ -611,6 +613,9 @@
 
     document.getElementById('resolutionSelect').addEventListener('change', updateH3Style);
     document.getElementById('scenarioSelect').addEventListener('change', updateH3Style);
+    document.getElementById('zoomH3Btn').addEventListener('click', () => {
+      map.flyTo({ center: CENTER, zoom: 13 });
+    });
 
     map.on('load', async () => {
       try {
@@ -634,6 +639,12 @@
         }
 
         // 2. H3 Accessibility Grid (Static PMTiles)
+        const h3Pm = new pmtiles.PMTiles('tiles/h3_access.pmtiles');
+        const h3Meta = await h3Pm.getMetadata().catch(() => ({}));
+        const h3SourceLayer = (h3Meta && h3Meta.vector_layers && h3Meta.vector_layers[0])
+          ? h3Meta.vector_layers[0].id
+          : 'public.phase3_h3_access';
+
         map.addSource('h3', {
           type: 'vector',
           url: 'pmtiles://tiles/h3_access.pmtiles'
@@ -642,11 +653,11 @@
           id: 'h3-fill',
           type: 'fill',
           source: 'h3',
-          'source-layer': 'public.phase3_h3_access',
+          'source-layer': h3SourceLayer,
           paint: {
             'fill-color': ['case', ['==', ['get', 'network_covered_4_8'], true], '#10b981', '#f59e0b'],
-            'fill-opacity': 0.45,
-            'fill-outline-color': 'rgba(255,255,255,0.4)'
+            'fill-opacity': 0.52,
+            'fill-outline-color': 'rgba(255,255,255,0.55)'
           }
         });
         updateH3Style();
