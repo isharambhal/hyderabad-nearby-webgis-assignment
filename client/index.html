@@ -544,8 +544,15 @@
         usedLiveOSM = false;
       }
 
+      const isNamed = f => {
+        const n = (f.properties.name || '').trim();
+        return n !== '' && !n.toLowerCase().includes('unnamed');
+      };
+
       if (!usedLiveOSM) {
-        sourceFeatures = allServices.filter(f => category === 'ALL' || f.properties.category === category);
+        const catMatches = allServices.filter(f => category === 'ALL' || f.properties.category === category);
+        const namedMatches = catMatches.filter(isNamed);
+        sourceFeatures = namedMatches.length > 0 ? namedMatches : catMatches;
       } else if (category !== 'ALL') {
         const catLower = category.toLowerCase();
         const catFiltered = sourceFeatures.filter(f => (f.properties.category || '').toLowerCase().includes(catLower));
