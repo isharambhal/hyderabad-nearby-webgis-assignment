@@ -530,7 +530,10 @@
         const tags = el.tags || {};
         const rawType = tags.healthcare || tags.amenity || tags.shop || 'Service';
         const niceType = rawType.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-        const name = tags.name || tags['name:en'] || tags.operator || `${niceType} (${tags['addr:suburb'] || tags['addr:street'] || 'OSM'})`;
+        const rawName = (tags.name || tags['name:en'] || '').trim();
+        const brandOrOp = (tags.brand || tags.operator || '').trim();
+        const isGeneric = !rawName || rawName.toLowerCase() === niceType.toLowerCase();
+        const name = (isGeneric && brandOrOp) ? brandOrOp : (rawName || brandOrOp || niceType);
         return {
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [elLon, elLat] },
@@ -572,8 +575,7 @@
         sourceFeatures = namedMatches.length > 0 ? namedMatches : catMatches;
       } else if (category !== 'ALL') {
         const catLower = category.toLowerCase();
-        const catFiltered = sourceFeatures.filter(f => (f.properties.category || '').toLowerCase().includes(catLower));
-        if (catFiltered.length > 0) sourceFeatures = catFiltered;
+        sourceFeatures = sourceFeatures.filter(f => (f.properties.category || '').toLowerCase().includes(catLower));
       }
 
       const filtered = sourceFeatures
