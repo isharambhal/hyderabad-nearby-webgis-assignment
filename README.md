@@ -144,3 +144,9 @@ The pg_tileserv and pg_featureserv containers repeatedly restarted because they 
 
 **Learning:**
 Changing PostgreSQL environment variables does not automatically update credentials inside an already-initialized persistent database volume. Local `trust` authentication can also mask password mismatches that appear when connecting over the Docker network.
+
+## Live GitHub Pages Updates
+- **Zero-error static deployment (`client/`)**: Replaced `http://localhost` service URLs with static `PMTiles` (`client/tiles/h3_access.pmtiles`) and `GeoJSON` (`client/data/wards.geojson`, `client/data/services.geojson`) so the live GitHub Pages site loads with zero console or network errors.
+- **Map-first UI**: Full-viewport MapLibre GL JS map with a collapsible floating glassmorphic drawer (**Nearby**, **Layers**, and **H3 Grid** tabs), **Reset View**, **Shareable URL hash**, and a mobile bottom sheet.
+- **Live Nearby Services**: Supports **My Location** (browser geolocation), **Pick on Map**, and **Place/Area Search** using OpenStreetMap Nominatim (`bounded=1&viewbox`) to return real, named facilities for any location, with radius/category filters and **Export Results (CSV)**.
+- **Basemap Switcher & H3 Inspection**: Switch between **Street (OSM)**, **Dark Mode (OSM)**, and **Satellite (Esri Imagery)**; click any H3 hexagon for resolution/coverage popups and view live visible-cell coverage stats.
