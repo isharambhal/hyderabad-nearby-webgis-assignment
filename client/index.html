@@ -386,7 +386,7 @@
         <label class="field-label" for="basemapSelect">🗺️ Basemap</label>
         <select id="basemapSelect">
           <option value="osm" selected>Street (OpenStreetMap)</option>
-          <option value="dark">Dark Mode (CartoDB)</option>
+          <option value="dark">Dark Mode (OSM)</option>
           <option value="satellite">Satellite (Esri Imagery)</option>
         </select>
       </div>
@@ -748,15 +748,21 @@
         // 0. Extra Basemaps (Dark & Satellite)
         map.addSource('dark', {
           type: 'raster',
-          tiles: [
-            'https://a.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png',
-            'https://b.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png',
-            'https://c.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png'
-          ],
+          tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
           tileSize: 256,
-          attribution: '© CARTO'
+          attribution: '© OpenStreetMap contributors'
         });
-        map.addLayer({ id: 'dark-basemap', type: 'raster', source: 'dark', layout: { visibility: 'none' } }, 'osm-basemap');
+        map.addLayer({
+          id: 'dark-basemap',
+          type: 'raster',
+          source: 'dark',
+          layout: { visibility: 'none' },
+          paint: {
+            'raster-saturation': -0.8,
+            'raster-brightness-max': 0.42,
+            'raster-contrast': 0.35
+          }
+        }, 'osm-basemap');
 
         map.addSource('satellite', {
           type: 'raster',
